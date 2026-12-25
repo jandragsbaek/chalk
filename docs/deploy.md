@@ -22,6 +22,8 @@ stage holds the server's production dependencies (no native modules: SQLite is `
 - Do not switch to `pnpm deploy`: it copies workspace packages into `node_modules`, where Node
   will not strip types, and `@chalk/contracts` is TypeScript source.
 - Installs run with `--ignore-scripts`: the root `prepare` installs git hooks and needs git.
+- CI also publishes every commit on `main` as `ghcr.io/jandragsbaek/chalk` (tags `main` and the
+  commit). The image is public: it holds this repo and its dependencies, never data or keys.
 
 Try it locally:
 
