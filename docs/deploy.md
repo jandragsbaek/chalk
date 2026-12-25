@@ -33,6 +33,19 @@ docker run --rm -p 4300:4300 -v chalk_data:/data chalk
 Without a key the coach page says what to set; everything else works. To try the coach, add
 `-e OPENROUTER_API_KEY=…` or `--env-file` with a file holding `OPENROUTER_API_KEY=…`.
 
+## Releases
+
+`.github/workflows/release.yml`: a published GitHub release is checked, built and published as
+`ghcr.io/jandragsbaek/chalk:<tag>`. The newest five images are kept, older ones are deleted; the
+releases themselves stay. The image is public: it holds this repo and its dependencies, never data
+or keys.
+
+```bash
+gh release create v1.0.0 --target main --generate-notes
+```
+
+A tag is used once: for a fix, make the next version.
+
 ## Deploying
 
 Kamal is pinned in `mise.toml` (Ruby + the `kamal` gem), so `mise install` brings it. It builds

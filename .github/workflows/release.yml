@@ -1,0 +1,48 @@
+name: Release
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+concurrency: release
+
+jobs:
+  check:
+    uses: ./.github/workflows/ci.yml
+
+  # The image the lab cluster runs, public at ghcr.io/jandragsbaek/chalk. See docs/deploy.md.
+  image:
+    name: Image
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      IMAGE: ghcr.io/${{ github.repository }}:${{ github.event.release.tag_name }}
+    steps:
+      - uses: actions/checkout@v6
+      # No provenance: it would add a second, untagged version for every release.
+      - run: >-
+          docker build --provenance=false
+          --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY"
+          --label "org.opencontainers.image.revision=$GITHUB_SHA"
+          --tag "$IMAGE" .
+      # The server must come up on an empty database before anything is published.
+      - run: |
+          docker run --detach --name chalk --publish 4300:4300 "$IMAGE"
+          curl --silent --fail --retry 20 --retry-delay 1 --retry-all-errors --output /dev/null \
+            http://localhost:4300/ || { docker logs chalk; exit 1; }
+      - run: echo "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+      - run: docker push "$IMAGE"
+      - name: Keep the newest five images
+        run: |
+          versions="users/$GITHUB_REPOSITORY_OWNER/packages/container/${GITHUB_REPOSITORY#*/}/versions"
+          gh api --paginate "$versions" --jq '.[] | "\(.created_at) \(.id)"' |
+            sort --reverse | tail --lines +6 | cut --delimiter ' ' --fields 2 |
+            xargs --no-run-if-empty --replace gh api --method DELETE "$versions/{}"
