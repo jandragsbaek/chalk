@@ -4,6 +4,7 @@ on:
   pull_request:
   push:
     branches: [main]
+  workflow_call: # a release runs the same checks
 
 permissions:
   contents: read
@@ -31,32 +32,3 @@ jobs:
       - run: pnpm lint
       - run: pnpm typecheck
       - run: pnpm test
-
-  # The image the lab cluster runs, public at ghcr.io/jandragsbaek/chalk. See docs/deploy.md.
-  image:
-    name: Image
-    if: github.event_name == 'push'
-    needs: check
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      contents: read
-      packages: write
-    env:
-      IMAGE: ghcr.io/${{ github.repository }}
-    steps:
-      - uses: actions/checkout@v6
-      - run: >-
-          docker build
-          --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY"
-          --label "org.opencontainers.image.revision=$GITHUB_SHA"
-          --tag "$IMAGE:$GITHUB_SHA" --tag "$IMAGE:main" .
-      # The server must come up on an empty database before anything is published.
-      - run: |
-          docker run --detach --name chalk --publish 4300:4300 "$IMAGE:$GITHUB_SHA"
-          curl --silent --fail --retry 20 --retry-delay 1 --retry-all-errors --output /dev/null \
-            http://localhost:4300/ || { docker logs chalk; exit 1; }
-      - run: echo "$GITHUB_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-      - run: docker push --all-tags "$IMAGE"
