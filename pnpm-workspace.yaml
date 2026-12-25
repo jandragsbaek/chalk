@@ -14,7 +14,7 @@ catalog:
   typescript: ^6.0.0
   # Vite+ ships its own Vite build; every `vite` dependency resolves to it.
   vite: npm:@voidzero-dev/vite-plus-core@1.4.0
-  vite-plus: 1.4.0
+  vite-plus: 1.5.1
 
 minimumReleaseAgeExclude:
   - "@effect/ai-openrouter@4.1.0"
