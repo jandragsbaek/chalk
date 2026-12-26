@@ -6,7 +6,6 @@ data
 *.sqlite-*
 .env
 .env.*
-.kamal
 .impeccable
 .vscode
 .vite-hooks

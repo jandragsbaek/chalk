@@ -132,7 +132,7 @@ timeout. A session that hits a limit ends with whatever note it has.
 
 `apps/server/src/mcp/`: the server also answers MCP (Streamable HTTP, `effect/ai/McpServer`) at
 `/mcp`, on the same origin and Layer graph as the app, so Claude Code or any MCP client can read
-the log. In production that is `https://lab-chalk-01.llama-burbot.ts.net/mcp`; the repo's
+the log. In production that is `https://chalk.llama-burbot.ts.net/mcp`; the repo's
 `.mcp.json` points Claude Code at it. Read-only, and like the admin API it has no login: the
 tailnet is the boundary. Requests with an `Origin` header are refused, so a web page cannot call
 it from a browser.
