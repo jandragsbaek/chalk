@@ -1,16 +1,13 @@
 # Deploy
 
-Chalk runs on one lab VM, `lab-chalk-01`, reachable on the tailnet only: it has no login, and the
-admin API writes. [Kamal 2](https://kamal-deploy.org) ships one image as one role, `web`: a
-single process serves the app RPC, the admin API and the SPA. Kamal pushes the image through a
-local registry over SSH, so it holds no registry credentials. The app's one secret, the coach's
-OpenRouter key, lives on the VM: see [Secrets](#secrets).
+Chalk runs in the lab's Kubernetes cluster, reachable on the tailnet only: it has no login, and the
+admin API writes. Everything, the import desk included, is at `https://chalk.llama-burbot.ts.net`,
+and the read-only MCP endpoint at `/mcp` there (the repo's `.mcp.json`). One pod, one process: it
+serves the app RPC, the admin API and the SPA on port 4300, with the database on a volume at
+`/data`. A deploy drops MCP sessions; a client reconnects (in Claude Code, `/mcp`).
 
-Request path: tailnet → Caddy (ts.net TLS, `:443`) → kamal-proxy on `127.0.0.1:80` → the `web`
-container on 4300, which mounts the `chalk_data` volume at `/data`. Everything, the import desk
-included, is at `https://lab-chalk-01.llama-burbot.ts.net`, and the read-only MCP endpoint at
-`/mcp` there (the repo's `.mcp.json`). A deploy drops MCP sessions; a client reconnects (in
-Claude Code, `/mcp`).
+This repo makes the image. What runs, and how, is in the private repo `coldbrewwithmilk/ansible`:
+`kubernetes/workloads/chalk/` and `docs/CHALK.md` (storage, backup, restore, network rules, key).
 
 ## The image
 
@@ -48,49 +45,25 @@ A tag is used once: for a fix, make the next version.
 
 ## Deploying
 
-Kamal is pinned in `mise.toml` (Ruby + the `kamal` gem), so `mise install` brings it. It builds
-from the committed `HEAD`, not the working tree.
+1. Publish a release, as above.
+2. In the ansible repo a pull request changes the version and digest in
+   `kubernetes/workloads/chalk/`. Renovate opens it about three days after the release; sooner, make
+   it by hand. Merging it deploys.
 
-```bash
-kamal setup    # first time: boots kamal-proxy and the app
-kamal deploy   # afterwards
-kamal logs     # alias: app logs -f
-```
+The old pod stops before the new one starts, so Chalk is away for a moment. Migrations run at the
+start and there is no way down: keep them additive, so that the version before still opens the
+database.
 
-A deploy boots the new container next to the old one, waits for `/` to answer 200, then switches.
-Both briefly open the same SQLite file, which WAL handles on one host. Migrations run when the
-new container starts, so keep them additive.
+**A new host that the server calls** (Garmin, bookingboard, OpenRouter) also has to go in
+`networkpolicy.yaml` there. The cluster blocks every other host, which looks like a network error.
 
 ## Secrets
 
-The one deploy secret is `OPENROUTER_API_KEY`, which turns the coach on. It is managed in the ansible
-repo (`coldbrewwithmilk/ansible`: SOPS host_vars for `lab-chalk-01`, see `docs/CHALK.md`), which
-renders it to `/etc/chalk/chalk.env` (owner `semaphore`, `0600`). `deploy.yml` hands that file to
-the `web` container with `options: env-file`, so Docker reads it on the VM.
-
-- It is never in this repo, and never in Kamal's `.kamal/secrets`.
-- The file must exist before `kamal deploy` (or `kamal setup`), or `docker run` fails.
-- Docker reads the file only when it creates the container. To rotate: update it through ansible,
-  then `kamal app boot` or redeploy.
-- The value shows in `docker inspect` on the VM, like any container env.
+The one deploy secret is `OPENROUTER_API_KEY`, which turns the coach on. It is encrypted in the
+ansible repo and reaches the pod as an environment variable. It is never in this repo.
 
 The bookingboard token and the Garmin tokens are not deploy secrets: the athlete pastes them in
 Settings, Connections and they live in the database (see [domain](domain.md#bookingboard-built)
-and [Garmin](domain.md#garmin-connect-built)), so a copy of the volume holds them. The Garmin
-refresh token is a standing login to the athlete's Garmin account.
-
-## The VM
-
-`lab-chalk-01` (tailscale `100.122.93.105`) is provisioned from the ansible repo
-(`coldbrewwithmilk/ansible`, `playbooks/chalk.yml`, `docs/CHALK.md`): Tailscale with `tag:lab`,
-Docker, and Caddy with ts.net certificates on the tailscale IPs. Caddy's `:443` forwards to
-`127.0.0.1:80` unchanged. kamal-proxy stays on loopback
-(`proxy.run.bind_ips`) so Caddy can hold the tailscale ports.
-
-Kamal connects as `semaphore` with the fleet nodes' ansible key, `~/.ssh/t3code_ansible`, named in
-`deploy.yml` because Kamal's SSH ignores `Match user` blocks in `~/.ssh/config`. Deploying from
-elsewhere needs a key `semaphore` accepts.
-
-- Backups: the database lives in the `chalk_data` volume
-  (`/var/lib/docker/volumes/chalk_data/_data/chalk.sqlite`). Copy it with
-  `sqlite3 … ".backup …"`, not `cp`, while Chalk runs.
+and [Garmin](domain.md#garmin-connect-built)), so a copy of the database holds them. The Garmin
+refresh token is a standing login to the athlete's Garmin account, and Garmin replaces it at every
+use: never run a second Chalk on a copy that still has it.
